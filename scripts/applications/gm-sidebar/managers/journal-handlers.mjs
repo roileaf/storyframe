@@ -160,6 +160,17 @@ function _getCheckElementInfo(el) {
  * Setup IntersectionObserver to highlight journal check buttons when checks are in view
  */
 export function setupJournalCheckHighlighting(sidebar) {
+  // The sidebar re-renders on every state change but the journal usually hasn't changed: keep the
+  // observer and just re-apply the highlights to the freshly rendered buttons.
+  if (sidebar._checkObserver && sidebar.parentInterface?.element) {
+    const container = _findScrollContainer(extractParentElement(sidebar.parentInterface));
+    if (container && container === sidebar._checkObserverRoot &&
+        sidebar._checkObserverVersion === (sidebar._journalContentVersion ?? 0)) {
+      sidebar._applyCheckHighlights?.();
+      return;
+    }
+  }
+
   // Clean up existing observer and scroll listener
   if (sidebar._checkObserver) {
     sidebar._checkObserver.disconnect();
@@ -176,12 +187,7 @@ export function setupJournalCheckHighlighting(sidebar) {
   const parentElement = extractParentElement(sidebar.parentInterface);
 
   // Find the scrollable content area (the part that actually scrolls)
-  // Try multiple selectors for different journal sheet types
-  const scrollContainer = parentElement.querySelector('.journal-entry-pages') ||
-    parentElement.querySelector('.journal-entry-content') ||
-    parentElement.querySelector('.enhanced-journal .content > section') ||
-    parentElement.querySelector('.scrollable') ||
-    parentElement.querySelector('.journal-page-content')?.parentElement;
+  const scrollContainer = _findScrollContainer(parentElement);
 
   if (!scrollContainer) return;
 
@@ -264,12 +270,26 @@ export function setupJournalCheckHighlighting(sidebar) {
 
   // Observe all check elements
   checkElements.forEach((el) => sidebar._checkObserver.observe(el));
+  sidebar._checkObserverRoot = scrollContainer;
+  sidebar._checkObserverVersion = sidebar._journalContentVersion ?? 0;
+  sidebar._applyCheckHighlights = updateButtonHighlights;
 
   // Force an initial highlight update after a short delay to ensure DOM is stable
   // This catches cases where the observer's initial callback fires before layout is complete
   sidebar._scrollCheckTimeout = setTimeout(() => {
     forceCheckVisibility(sidebar, scrollContainer, checkElements, updateButtonHighlights);
   }, 100);
+}
+
+/** The journal's scrolling content area; tries the selectors of the supported journal sheets. */
+function _findScrollContainer(parentElement) {
+  if (!parentElement?.querySelector) return null;
+  return parentElement.querySelector('.journal-entry-pages') ||
+    parentElement.querySelector('.journal-entry-content') ||
+    parentElement.querySelector('.enhanced-journal .content > section') ||
+    parentElement.querySelector('.scrollable') ||
+    parentElement.querySelector('.journal-page-content')?.parentElement ||
+    null;
 }
 
 /**
@@ -318,6 +338,16 @@ export function forceCheckVisibility(sidebar, scrollContainer, checkElements, up
  * (page navigation, lazy loading, content editing) and update sidebar checks.
  */
 export function setupJournalContentObserver(sidebar) {
+  // Already watching this journal's pages: nothing to rebuild on a sidebar re-render.
+  if (sidebar._journalContentObserver && sidebar.parentInterface?.element) {
+    const current = extractParentElement(sidebar.parentInterface);
+    const container = current?.querySelector?.('.journal-entry-pages') ||
+      current?.querySelector?.('.journal-entry-content') ||
+      current?.querySelector?.('.enhanced-journal .content > section') ||
+      current;
+    if (container && container === sidebar._journalContentObserverTarget) return;
+  }
+
   // Clean up existing observer
   if (sidebar._journalContentObserver) {
     sidebar._journalContentObserver.disconnect();
@@ -390,6 +420,7 @@ export function setupJournalContentObserver(sidebar) {
     }
   });
 
+  sidebar._journalContentObserverTarget = pagesContainer;
   sidebar._journalContentObserver.observe(pagesContainer, {
     childList: true,
     subtree: true,

@@ -1,4 +1,5 @@
 import { MODULE_ID, FLAG_KEY } from '../constants.mjs';
+import { scheduleStateViewRefresh } from '../utils/state-render.mjs';
 
 /**
  * Manages speaker state and operations.
@@ -303,11 +304,12 @@ export class SpeakerManager {
    * @param {Object} speaker - Speaker object
    * @returns {Object} { img, name }
    */
-  async resolveSpeaker(speaker) {
+  async resolveSpeaker(speaker, preloadedActor = undefined) {
     let img, name;
 
     if (speaker.actorUuid) {
-      const actor = await fromUuid(speaker.actorUuid);
+      // Callers that already resolved the actor pass it in (null = deleted) to skip the lookup.
+      const actor = preloadedActor !== undefined ? preloadedActor : await fromUuid(speaker.actorUuid);
       if (actor) {
         // Use imagePath override if set, otherwise fall back to actor portrait
         img = speaker.imagePath || actor.img;
@@ -335,11 +337,8 @@ export class SpeakerManager {
    * Notify UI components of state change.
    */
   _broadcast() {
-    // ApplicationV2 instances render() when state changes
-    game.storyframe.gmSidebar?.render();
-    game.storyframe.playerViewer?.render();
-    if (game.storyframe.playerSidebar?.rendered) game.storyframe.playerSidebar.render();
-    game.storyframe.cinematicScene?._onStateChange();
+    // One coalesced refresh of the open views (see utils/state-render.mjs).
+    scheduleStateViewRefresh();
 
     // Broadcast to other clients only — local UI is already notified above
     if (this.socketManager) {

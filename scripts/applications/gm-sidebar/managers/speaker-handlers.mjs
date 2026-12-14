@@ -3,6 +3,7 @@
  * Handles all speaker (NPC) related operations including add, remove, set active, and journal integration
  */
 
+import { releaseOnRemove } from '../../../utils/dom-utils.mjs';
 import { extractParentElement, isStoryFrameIgnored } from '../../../utils/element-utils.mjs';
 
 /**
@@ -602,6 +603,7 @@ export function showEnlargedImage(src, name) {
     }
   };
   document.addEventListener('keydown', escHandler);
+  releaseOnRemove(popup, [['keydown', escHandler]]);
 
   document.body.appendChild(popup);
 }

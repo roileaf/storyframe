@@ -3,6 +3,7 @@
  * Handles DC input, difficulty selection, presets, and system-specific DC calculations
  */
 
+import { releaseOnRemove } from '../../../utils/dom-utils.mjs';
 import { MODULE_ID } from '../../../constants.mjs';
 import * as SystemAdapter from '../../../system-adapter.mjs';
 import { _aboveSidebarZIndex, getPopupParent } from './ui-helpers.mjs';
@@ -156,6 +157,7 @@ export function onTogglePresetDropdown(_event, target, sidebar) {
     }
   };
   setTimeout(() => document.addEventListener('click', closeHandler), 0);
+  releaseOnRemove(popup, [['click', closeHandler]]);
 }
 
 /**

@@ -9,6 +9,7 @@ import { handlePlayerViewerClose, handlePlayerViewerRender } from './scripts/hoo
 import { SocketManager } from './scripts/socket-manager.mjs';
 import { StateManager } from './scripts/state-manager.mjs';
 import { enforceSecretRollMessage } from './scripts/utils/secret-roll-utils.mjs';
+import { scheduleStateViewRefresh, setStateViewRefresher } from './scripts/utils/state-render.mjs';
 import { initializeCampaignCodex } from './scripts/integrations/campaign-codex.mjs';
 
 Hooks.once('ready', initializeCampaignCodex);
@@ -1190,13 +1191,23 @@ Hooks.on('updateScene', async (scene, changed, _options, _userId) => {
 
   // Reload state
   await game.storyframe.stateManager.load();
-  const state = game.storyframe.stateManager.getState();
 
   // Skip local re-render if flagged (e.g. image cycle does its own DOM update)
   if (game.storyframe.stateManager._suppressNextRender) {
     game.storyframe.stateManager._suppressNextRender = false;
     return;
   }
+
+  // The socket broadcast and the local manager ask for the same refresh; they share one.
+  scheduleStateViewRefresh();
+});
+
+/**
+ * Bring every StoryFrame view in line with the current state: re-render what is open, and open or
+ * close the player viewer and sidebar as content appears or goes. Runs once per coalesced refresh.
+ */
+function refreshStateViews() {
+  const state = game.storyframe.stateManager?.getState();
 
   // Update GM sidebar if open
   if (game.user.isGM) {
@@ -1240,7 +1251,8 @@ Hooks.on('updateScene', async (scene, changed, _options, _userId) => {
   if (game.storyframe.cinematicScene?.rendered) {
     game.storyframe.cinematicScene._onStateChange();
   }
-});
+}
+setStateViewRefresher(refreshStateViews);
 
 // Hook: renderJournalSheet (handle all journal types)
 Hooks.on('renderJournalSheet', handleJournalRender);

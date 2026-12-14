@@ -3,6 +3,7 @@
  * Handles skill check requests, batch processing, skill menus, and proficiency checks
  */
 
+import { releaseOnRemove } from '../../../utils/dom-utils.mjs';
 import { MODULE_ID } from '../../../constants.mjs';
 import * as SystemAdapter from '../../../system-adapter.mjs';
 import { getPopupParent } from './ui-helpers.mjs';
@@ -189,6 +190,8 @@ export async function requestSkillCheck(sidebar, skillSlug, actorUuids, actionSl
   const offlineNames = new Set();
   const missingNames = new Set();
   const mtbActorUuids = [];
+  // Requests are written together after the loop (one scene write), then each player is prompted.
+  const nativeRequests = [];
 
   for (const actorUuid of actorUuids) {
     const actor = await fromUuid(actorUuid);
@@ -232,8 +235,7 @@ export async function requestSkillCheck(sidebar, skillSlug, actorUuids, actionSl
         allowOnlyOne,
       };
 
-      await game.storyframe.socketManager.requestAddPendingRoll(request);
-      await game.storyframe.socketManager.triggerSkillCheckOnPlayer(user.id, request);
+      nativeRequests.push({ userId: user.id, request });
     }
     sentCount++;
     sentIds.add(actorUuid);
@@ -262,9 +264,15 @@ export async function requestSkillCheck(sidebar, skillSlug, actorUuids, actionSl
           actionSlug, actionVariant, dc, isSecretRoll,
           timestamp: Date.now(), batchGroupId, allowOnlyOne,
         };
-        await game.storyframe.socketManager.requestAddPendingRoll(request);
-        await game.storyframe.socketManager.triggerSkillCheckOnPlayer(user.id, request);
+        nativeRequests.push({ userId: user.id, request });
       }
+    }
+  }
+
+  if (nativeRequests.length) {
+    await game.storyframe.socketManager.requestAddPendingRolls(nativeRequests.map(({ request }) => request));
+    for (const { userId, request } of nativeRequests) {
+      await game.storyframe.socketManager.triggerSkillCheckOnPlayer(userId, request);
     }
   }
 
@@ -659,6 +667,7 @@ export async function onOpenSkillMenu(_event, target, sidebar) {
     }
   };
   setTimeout(() => document.addEventListener('click', closeHandler), 10);
+  releaseOnRemove(menu, [['click', closeHandler]]);
 
   getPopupParent(target).appendChild(menu);
 

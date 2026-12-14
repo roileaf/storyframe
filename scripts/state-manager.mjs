@@ -4,6 +4,7 @@ import { ParticipantManager } from './state/participant-manager.mjs';
 import { RollTracker } from './state/roll-tracker.mjs';
 import { ChallengeManager } from './state/challenge-manager.mjs';
 import { Persistence } from './state/persistence.mjs';
+import { scheduleStateViewRefresh } from './utils/state-render.mjs';
 
 /**
  * Orchestrates state management by delegating to domain-specific managers.
@@ -245,9 +246,9 @@ export class StateManager {
    * @param {Object} speaker - Speaker object
    * @returns {Object} { img, name }
    */
-  async resolveSpeaker(speaker) {
+  async resolveSpeaker(speaker, preloadedActor = undefined) {
     if (!this.speakerManager) return { img: null, name: 'Unknown' };
-    return await this.speakerManager.resolveSpeaker(speaker);
+    return await this.speakerManager.resolveSpeaker(speaker, preloadedActor);
   }
 
   // --- Participant Management (delegated to ParticipantManager) ---
@@ -297,6 +298,24 @@ export class StateManager {
   async removePendingRoll(requestId) {
     if (!this.rollTracker) return;
     return await this.rollTracker.removePendingRoll(requestId);
+  }
+
+  /** Add several pending roll requests in one write. */
+  async addPendingRolls(rollRequests) {
+    if (!this.rollTracker) return;
+    return await this.rollTracker.addPendingRolls(rollRequests);
+  }
+
+  /** Remove several pending rolls in one write. */
+  async removePendingRolls(requestIds) {
+    if (!this.rollTracker) return;
+    return await this.rollTracker.removePendingRolls(requestIds);
+  }
+
+  /** Record a roll result and drop its pending request in one write. */
+  async resolvePendingRoll(result) {
+    if (!this.rollTracker) return;
+    return await this.rollTracker.resolvePendingRoll(result);
   }
 
   /**
@@ -398,13 +417,12 @@ export class StateManager {
    * Used by setActiveJournal which doesn't delegate to a manager.
    */
   _broadcast() {
-    // ApplicationV2 instances render() when state changes
-    game.storyframe.gmSidebar?.render();
-    game.storyframe.playerViewer?.render();
+    // Local views refresh once (coalesced); other clients get the state over the socket. This used
+    // to broadcast to everyone, so this client also re-rendered from its own socket message.
+    scheduleStateViewRefresh();
 
-    // Also broadcast via socket for other clients
     if (game.storyframe.socketManager) {
-      game.storyframe.socketManager.broadcastStateUpdate();
+      game.storyframe.socketManager.broadcastStateToOthers();
     }
   }
 }

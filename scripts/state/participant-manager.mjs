@@ -1,4 +1,5 @@
 import { MODULE_ID, FLAG_KEY } from '../constants.mjs';
+import { scheduleStateViewRefresh } from '../utils/state-render.mjs';
 
 /**
  * Manages participant state and operations.
@@ -90,10 +91,8 @@ export class ParticipantManager {
    * Notify UI components of state change.
    */
   _broadcast() {
-    game.storyframe.gmSidebar?.render();
-    game.storyframe.playerViewer?.render();
-    if (game.storyframe.playerSidebar?.rendered) game.storyframe.playerSidebar.render();
-    game.storyframe.cinematicScene?._onStateChange();
+    // One coalesced refresh of the open views (see utils/state-render.mjs).
+    scheduleStateViewRefresh();
 
     if (this.socketManager) {
       this.socketManager.broadcastStateToOthers();

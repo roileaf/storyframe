@@ -3,6 +3,7 @@
  * Handles positioning, popups, scroll management, and other UI utilities
  */
 
+import { releaseOnRemove } from '../../../utils/dom-utils.mjs';
 import { MODULE_ID } from '../../../constants.mjs';
 import * as SystemAdapter from '../../../system-adapter.mjs';
 import { extractParentElement } from '../../../utils/element-utils.mjs';
@@ -409,10 +410,8 @@ export async function onShowPendingRolls(_event, target, sidebar) {
         r.batchGroupId === batchGroupId && r.actorUuid === actorUuid && !r.isAllowOnlyOne
       );
 
-      // Remove all rolls in group
-      for (const roll of groupRolls) {
-        await game.storyframe.socketManager.requestRemovePendingRoll(roll.id);
-      }
+      // Remove all rolls in group (one write)
+      await game.storyframe.socketManager.requestRemovePendingRolls(groupRolls.map((roll) => roll.id));
 
       // Remove group item from popup
       const groupItem = btn.closest('.pending-roll-item');
@@ -475,9 +474,7 @@ export async function onShowPendingRolls(_event, target, sidebar) {
 
   // Cancel all rolls
   cancelAllBtn.addEventListener('click', async () => {
-    for (const roll of rollsData) {
-      await game.storyframe.socketManager.requestRemovePendingRoll(roll.id);
-    }
+    await game.storyframe.socketManager.requestRemovePendingRolls(rollsData.map((roll) => roll.id));
     popup.remove();
     ui.notifications.info(game.i18n.localize('STORYFRAME.Notifications.PendingRolls.AllRollsCancelled'));
   });
@@ -502,6 +499,7 @@ export async function onShowPendingRolls(_event, target, sidebar) {
     }
   };
   document.addEventListener('keydown', escHandler);
+  releaseOnRemove(popup, [['click', closeHandler], ['keydown', escHandler]]);
 
   // Append to document.body so the popup survives sidebar re-renders
   // (ApplicationV2 dialogs replace their content on render, destroying children).
@@ -657,6 +655,7 @@ export async function onShowActiveChallenges(_event, target, sidebar) {
     }
   };
   document.addEventListener('keydown', escHandler);
+  releaseOnRemove(popup, [['click', closeHandler], ['keydown', escHandler]]);
 
   getPopupParent(target).appendChild(popup);
   popup.style.zIndex = _aboveSidebarZIndex(sidebar);
@@ -900,6 +899,7 @@ export async function onShowCheckDCsPopup(_event, target, sidebar) {
     }
   };
   setTimeout(() => document.addEventListener('click', closeHandler), 10);
+  releaseOnRemove(menu, [['click', closeHandler]]);
 }
 
 /**
@@ -1072,6 +1072,7 @@ export function showSkillActionsMenu(event, skillSlug, sidebar) {
     }
   };
   setTimeout(() => document.addEventListener('click', closeHandler), 10);
+  releaseOnRemove(menu, [['click', closeHandler]]);
 
   getPopupParent(event.target).appendChild(menu);
   menu.style.zIndex = _aboveSidebarZIndex(sidebar);
@@ -1661,6 +1662,7 @@ export async function onShowSavedScenes(_event, target, sidebar) {
     }
   };
   document.addEventListener('keydown', escHandler);
+  releaseOnRemove(popup, [['click', closeHandler], ['keydown', escHandler]]);
 
   getPopupParent(target).appendChild(popup);
   popup.style.zIndex = _aboveSidebarZIndex(sidebar);

@@ -40,3 +40,22 @@ export function findCloseButton(header) {
     header.querySelector('.header-control[aria-label*="Close"]')
   );
 }
+
+/**
+ * Remove a popup's document-level listeners whenever the popup is removed, however it closes.
+ * Popups close by an outside click, Escape or one of their own buttons; each path used to remove
+ * only its own listener, so the others piled up on `document` and ran on every click and key.
+ * @param {HTMLElement} el - The popup (closed via el.remove())
+ * @param {Array<[string, Function, (boolean|object)?]>} listeners - [type, handler, options]
+ */
+export function releaseOnRemove(el, listeners) {
+  if (!el || typeof el.remove !== 'function') return;
+  const release = () => {
+    for (const [type, handler, options] of listeners) document.removeEventListener(type, handler, options);
+  };
+  const originalRemove = el.remove.bind(el);
+  el.remove = () => {
+    release();
+    originalRemove();
+  };
+}

@@ -1,4 +1,5 @@
 import { MODULE_ID, FLAG_KEY, LIMITS } from '../constants.mjs';
+import { scheduleStateViewRefresh } from '../utils/state-render.mjs';
 
 /**
  * Manages roll tracking state and operations.
@@ -15,9 +16,20 @@ export class RollTracker {
    * @param {Object} rollRequest - { id, participantId, skillSlug, dc, timestamp }
    */
   async addPendingRoll(rollRequest) {
-    if (!this.state) return;
+    return this.addPendingRolls([rollRequest]);
+  }
 
-    this.state.pendingRolls.push(rollRequest);
+  /**
+   * Add several pending roll requests in one scene write (a group check used to write once per
+   * participant, and every write re-rendered the views on every client).
+   * @param {Object[]} rollRequests
+   */
+  async addPendingRolls(rollRequests) {
+    if (!this.state) return;
+    const requests = (rollRequests ?? []).filter(Boolean);
+    if (!requests.length) return;
+
+    this.state.pendingRolls.push(...requests);
     await this._persistState();
     this._broadcast();
   }
@@ -27,9 +39,37 @@ export class RollTracker {
    * @param {string} requestId
    */
   async removePendingRoll(requestId) {
-    if (!this.state) return;
+    return this.removePendingRolls([requestId]);
+  }
 
-    this.state.pendingRolls = this.state.pendingRolls.filter((r) => r.id !== requestId);
+  /**
+   * Remove several pending rolls in one scene write. Nothing to remove, nothing written.
+   * @param {string[]} requestIds
+   */
+  async removePendingRolls(requestIds) {
+    if (!this.state) return;
+    const ids = new Set(requestIds ?? []);
+    const remaining = this.state.pendingRolls.filter((r) => !ids.has(r.id));
+    if (remaining.length === this.state.pendingRolls.length) return;
+
+    this.state.pendingRolls = remaining;
+    await this._persistState();
+    this._broadcast();
+  }
+
+  /**
+   * Record a roll result and drop its pending request in one scene write (was two).
+   * @param {Object} result - must carry requestId
+   */
+  async resolvePendingRoll(result) {
+    if (!this.state || !result) return;
+
+    this.state.rollHistory.push(result);
+    if (this.state.rollHistory.length > LIMITS.ROLL_HISTORY_MAX) {
+      this.state.rollHistory.splice(0, this.state.rollHistory.length - LIMITS.ROLL_HISTORY_MAX);
+    }
+    this.state.pendingRolls = this.state.pendingRolls.filter((r) => r.id !== result.requestId);
+
     await this._persistState();
     this._broadcast();
   }
@@ -53,6 +93,8 @@ export class RollTracker {
    */
   async clearPendingRolls() {
     if (!this.state) return;
+    // Runs on every canvasReady; with nothing pending there is nothing to write or broadcast.
+    if (!this.state.pendingRolls?.length) return;
 
     this.state.pendingRolls = [];
     await this._persistState();
@@ -103,10 +145,8 @@ export class RollTracker {
    * Notify UI components of state change.
    */
   _broadcast() {
-    game.storyframe.gmSidebar?.render();
-    game.storyframe.playerViewer?.render();
-    if (game.storyframe.playerSidebar?.rendered) game.storyframe.playerSidebar.render();
-    game.storyframe.cinematicScene?._onStateChange();
+    // One coalesced refresh of the open views (see utils/state-render.mjs).
+    scheduleStateViewRefresh();
 
     if (this.socketManager) {
       this.socketManager.broadcastStateToOthers();

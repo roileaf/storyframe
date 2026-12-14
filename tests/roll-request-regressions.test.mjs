@@ -15,23 +15,27 @@ const actors = ['A', 'B'].map(id => ({
 }));
 globalThis.fromUuid = async uuid => actors.find(a => a.uuid === uuid);
 const sent = [];
+const addPendingWrites = [];
 globalThis.game = {
   system: { id: 'dnd5e' }, modules: new Map(), actors,
   users: ['A', 'B'].map(id => ({ id, active: true, isGM: false })),
   settings: { get: () => false }, i18n: { localize: k => k, format: k => k },
   storyframe: { stateManager: { getState: () => ({}) }, socketManager: {
-    requestAddPendingRoll: async request => sent.push(request), triggerSkillCheckOnPlayer: async () => {},
+    requestAddPendingRoll: async request => { addPendingWrites.push([request]); sent.push(request); },
+    requestAddPendingRolls: async requests => { addPendingWrites.push(requests); sent.push(...requests); },
+    triggerSkillCheckOnPlayer: async () => {},
   } },
 };
 const { RollRequestDialog } = await import('../scripts/applications/roll-request-dialog.mjs');
 const { onRequestRollsFromSelection } = await import('../scripts/applications/gm-sidebar/managers/challenge-handlers.mjs');
-const { openRollRequesterAndSend, requestDialogCheck, sendBatchSkillCheck } = await import('../scripts/applications/gm-sidebar/managers/skill-check-handlers.mjs');
+const { openRollRequesterAndSend, requestDialogCheck, requestSkillCheck, sendBatchSkillCheck } = await import('../scripts/applications/gm-sidebar/managers/skill-check-handlers.mjs');
 const helpers = await import('../scripts/applications/gm-sidebar/managers/ui-helpers.mjs');
 const { PlayerSidebarApp } = await import('../scripts/applications/player-sidebar.mjs');
 const { PlayerViewerApp } = await import('../scripts/applications/player-viewer.mjs');
 
 function setup() {
   sent.length = 0;
+  addPendingWrites.length = 0;
   game.system.id = 'dnd5e';
   game.storyframe.stateManager.getState = () => ({});
   const content = new HTMLElement();
@@ -154,4 +158,11 @@ test('PF2e player rolls preserve all numeric outcome degrees, including zero', a
     await PlayerViewerApp._onExecuteRoll(null, { dataset: { requestId: request.id } });
   }
   assert.deepEqual(submitted.map(r => r.degreeOfSuccess), [0, 1, 2, 3, null]);
+});
+
+test('a group check writes all pending rolls in one request', async () => {
+  const { sidebar } = setup();
+  await requestSkillCheck(sidebar, 'str', ['Actor.A', 'Actor.B'], null, true, 'save');
+  assert.deepEqual(sent.map(r => r.actorUuid), ['Actor.A', 'Actor.B']);
+  assert.equal(addPendingWrites.length, 1);
 });

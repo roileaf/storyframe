@@ -3,6 +3,7 @@ import * as SystemAdapter from '../../system-adapter.mjs';
 import { loadGMSidebarCSS } from '../../css-loader.mjs';
 import { getAutoAnimate } from '../../vendor-loader.mjs';
 import { parseStoryFrameCheckData } from '../../check-enricher.mjs';
+import { resolveActor } from '../../utils/actor-utils.mjs';
 
 // Import manager modules
 import * as ChallengeHandlers from './managers/challenge-handlers.mjs';
@@ -402,6 +403,25 @@ export class GMSidebarAppBase extends foundry.applications.api.HandlebarsApplica
   }
 
   /**
+   * Checks, images and actors found in the parent journal, cached per journal content element and
+   * content version (bumped by the journal content observer when pages change).
+   */
+  _scanParentJournal() {
+    const content = this.parentInterface?.element ? JournalHandlers.getJournalContent(this) : null;
+    const version = this._journalContentVersion ?? 0;
+    const cached = this._journalScanCache;
+    if (cached && content && cached.content === content && cached.version === version) return cached.result;
+
+    const result = {
+      journalCheckGroups: JournalHandlers.extractJournalChecks(this),
+      journalImages: SpeakerHandlers.extractJournalImages(this),
+      journalActors: SpeakerHandlers.extractJournalActors(this),
+    };
+    this._journalScanCache = content ? { content, version, result } : null;
+    return result;
+  }
+
+  /**
    * Prepare context data for the sidebar template
    * Orchestrates data from all manager modules
    */
@@ -411,11 +431,11 @@ export class GMSidebarAppBase extends foundry.applications.api.HandlebarsApplica
 
     const state = game.storyframe.stateManager.getState();
 
-    // Extract checks, images, and actors from parent journal using journal handlers
-    let journalCheckGroups = JournalHandlers.extractJournalChecks(this);
+    // Extract checks, images, and actors from parent journal. The scan is cached until the journal's
+    // content element changes or the content observer reports new content: sidebar renders on
+    // every state change, and the journal is usually the same.
+    const { journalCheckGroups, journalImages, journalActors } = this._scanParentJournal();
     const groupedChecks = this._groupJournalChecksByType(journalCheckGroups);
-    const journalImages = SpeakerHandlers.extractJournalImages(this);
-    const journalActors = SpeakerHandlers.extractJournalActors(this);
 
     if (!state) {
       const dcOptions = SystemAdapter.getDCOptions();
@@ -437,13 +457,14 @@ export class GMSidebarAppBase extends foundry.applications.api.HandlebarsApplica
     // Resolve speakers (NPCs)
     const speakers = await Promise.all(
       state.speakers.map(async (speaker) => {
-        const resolved = await game.storyframe.stateManager.resolveSpeaker(speaker);
+        // One actor lookup per speaker (this used to resolve the same actor three times).
+        const actor = speaker.actorUuid ? await resolveActor(speaker.actorUuid) : undefined;
+        const resolved = await game.storyframe.stateManager.resolveSpeaker(speaker, actor);
 
         // Build full image list: actor portrait + token image (if different) + custom images
         // Actor/token images are always available regardless of current selection
         const allImages = [];
         if (speaker.actorUuid) {
-          const actor = await fromUuid(speaker.actorUuid);
           if (actor) {
             allImages.push(actor.img);
             const tokenImg = actor.prototypeToken?.texture?.src;
@@ -466,11 +487,8 @@ export class GMSidebarAppBase extends foundry.applications.api.HandlebarsApplica
           currentImagePath: currentImg,
         };
 
-        if (speaker.actorUuid) {
-          const actor = await fromUuid(speaker.actorUuid);
-          if (!actor) {
-            result.actorDeleted = true;
-          }
+        if (speaker.actorUuid && !actor) {
+          result.actorDeleted = true;
         }
 
         return result;
@@ -480,7 +498,7 @@ export class GMSidebarAppBase extends foundry.applications.api.HandlebarsApplica
     // Pending rolls with names
     const pendingRolls = await Promise.all(
       (state.pendingRolls || []).map(async (r) => {
-        const actor = r.actorUuid ? await fromUuid(r.actorUuid) : null;
+        const actor = r.actorUuid ? await resolveActor(r.actorUuid) : null;
         const actionName = r.actionSlug ? SkillCheckHandlers.getActionName(r.skillSlug, r.actionSlug) : null;
         return {
           ...r,
@@ -589,6 +607,8 @@ export class GMSidebarAppBase extends foundry.applications.api.HandlebarsApplica
    */
   updateJournalChecks() {
     if (!this.rendered || !this.element) return;
+    // New journal content: the cached scan is stale.
+    this._journalContentVersion = (this._journalContentVersion ?? 0) + 1;
 
     // Re-extract checks from journal content
     const journalCheckGroups = JournalHandlers.extractJournalChecks(this);

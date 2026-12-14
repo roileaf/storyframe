@@ -9,6 +9,7 @@ import { PROJECTFU_ATTRIBUTE_FULL_NAMES } from '../system/projectfu/skills.mjs';
 import { DRAWSTEEL_CHARACTERISTIC_FULL_NAMES } from '../system/draw-steel/skills.mjs';
 import { DRAWSTEEL_DC_BY_DIFFICULTY } from '../system/draw-steel/dc-tables.mjs';
 import { applySecretRollMode } from '../utils/secret-roll-utils.mjs';
+import { releaseOnRemove } from '../utils/dom-utils.mjs';
 
 // Get the appropriate skill slug map for the current system
 function getSkillSlugMap() {
@@ -341,6 +342,8 @@ export class PlayerViewerApp extends foundry.applications.api.HandlebarsApplicat
       }
     };
     document.addEventListener('keydown', escHandler);
+    // Closing by click also drops the Escape listener.
+    releaseOnRemove(popup, [['keydown', escHandler]]);
 
     document.body.appendChild(popup);
   }
@@ -730,10 +733,8 @@ export class PlayerViewerApp extends foundry.applications.api.HandlebarsApplicat
 
     if (otherRolls.length === 0) return;
 
-    // Remove all other rolls in group for this actor
-    for (const roll of otherRolls) {
-      await game.storyframe.socketManager.requestRemovePendingRoll(roll.id);
-    }
+    // Remove all other rolls in group for this actor (one write)
+    await game.storyframe.socketManager.requestRemovePendingRolls(otherRolls.map((roll) => roll.id));
   }
 
   /**

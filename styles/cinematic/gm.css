@@ -2046,8 +2046,28 @@ body:has(.storyframe.cinematic-scene) .app.window-app:not(.storyframe) {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   box-shadow: 0 4px 24px rgba(0, 0, 0, 0.5), 0 0 40px rgba(235, 203, 139, 0.1);
-  animation: prep-banner-pulse 2.5s ease-in-out infinite;
   pointer-events: none;
+}
+
+/* The pulse lives on a layer that only fades (opacity runs on the compositor). Animating the
+   banner's own box-shadow and border repainted its backdrop blur every frame while it was shown. */
+.cinematic-prep-banner::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 2px solid rgba(235, 203, 139, 0.8);
+  border-radius: inherit;
+  box-shadow: 0 0 60px rgba(235, 203, 139, 0.2);
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+  animation: prep-banner-pulse 2.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cinematic-prep-banner::after {
+    animation: none;
+  }
 }
 
 .cinematic-prep-banner i {
@@ -2056,12 +2076,10 @@ body:has(.storyframe.cinematic-scene) .app.window-app:not(.storyframe) {
 
 @keyframes prep-banner-pulse {
   0%, 100% {
-    border-color: rgba(235, 203, 139, 0.5);
-    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.5), 0 0 40px rgba(235, 203, 139, 0.1);
+    opacity: 0;
   }
   50% {
-    border-color: rgba(235, 203, 139, 0.8);
-    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.5), 0 0 60px rgba(235, 203, 139, 0.2);
+    opacity: 1;
   }
 }
 

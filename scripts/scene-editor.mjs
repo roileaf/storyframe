@@ -669,6 +669,27 @@ export async function showSceneEditor({ sceneId = null, sceneName = '', speakers
   let dragOffsetX = 0;
   let dragOffsetY = 0;
 
+  // Document listeners exist only during a drag; they used to be added per editor and never removed,
+  // so every editor ever opened kept running on each mouse move.
+  const onDragMove = (e) => {
+    if (!isDragging) return;
+    e.preventDefault();
+    const x = e.clientX - dragOffsetX;
+    const y = e.clientY - dragOffsetY;
+    editor.style.left = `${x}px`;
+    editor.style.top = `${y}px`;
+    editor.style.transform = 'none';
+  };
+  const onDragEnd = () => {
+    document.removeEventListener('mousemove', onDragMove);
+    document.removeEventListener('mouseup', onDragEnd);
+    if (isDragging) {
+      isDragging = false;
+      editor.style.cursor = '';
+      header.style.cursor = 'move';
+    }
+  };
+
   header.addEventListener('mousedown', (e) => {
     if (e.target.closest('button')) return; // Don't drag when clicking close button
     isDragging = true;
@@ -677,24 +698,8 @@ export async function showSceneEditor({ sceneId = null, sceneName = '', speakers
     dragOffsetY = e.clientY - rect.top;
     editor.style.cursor = 'grabbing';
     header.style.cursor = 'grabbing';
-  });
-
-  document.addEventListener('mousemove', (e) => {
-    if (!isDragging) return;
-    e.preventDefault();
-    const x = e.clientX - dragOffsetX;
-    const y = e.clientY - dragOffsetY;
-    editor.style.left = `${x}px`;
-    editor.style.top = `${y}px`;
-    editor.style.transform = 'none';
-  });
-
-  document.addEventListener('mouseup', () => {
-    if (isDragging) {
-      isDragging = false;
-      editor.style.cursor = '';
-      header.style.cursor = 'move';
-    }
+    document.addEventListener('mousemove', onDragMove);
+    document.addEventListener('mouseup', onDragEnd);
   });
 
   // Enter to save

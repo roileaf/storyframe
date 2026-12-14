@@ -1,3 +1,4 @@
+import { scheduleStateViewRefresh } from './utils/state-render.mjs';
 import { MODULE_ID } from './constants.mjs';
 
 /**
@@ -37,6 +38,8 @@ export class SocketManager {
     this.socket.register('clearAllParticipants', this._handleClearAllParticipants);
     this.socket.register('addPendingRoll', this._handleAddPendingRoll);
     this.socket.register('removePendingRoll', this._handleRemovePendingRoll);
+    this.socket.register('addPendingRolls', this._handleAddPendingRolls);
+    this.socket.register('removePendingRolls', this._handleRemovePendingRolls);
     this.socket.register('submitRollResult', this._handleSubmitRollResult);
     this.socket.register('promptSkillCheck', this._handlePromptSkillCheck);
     this.socket.register('rollHistoryUpdate', this._handleRollHistoryUpdate);
@@ -370,6 +373,24 @@ export class SocketManager {
   }
 
   /**
+   * Request GM to add several pending rolls in one scene write.
+   * @param {Object[]} rollRequests
+   */
+  async requestAddPendingRolls(rollRequests) {
+    if (!rollRequests?.length) return;
+    return await this.socket.executeAsGM('addPendingRolls', rollRequests);
+  }
+
+  /**
+   * Request GM to remove several pending rolls in one scene write.
+   * @param {string[]} requestIds
+   */
+  async requestRemovePendingRolls(requestIds) {
+    if (!requestIds?.length) return;
+    return await this.socket.executeAsGM('removePendingRolls', requestIds);
+  }
+
+  /**
    * Request GM to submit a roll result.
    * @param {Object} result - { requestId, participantId, skillSlug, total, degreeOfSuccess, timestamp, chatMessageId }
    */
@@ -613,11 +634,8 @@ export class SocketManager {
   _handleStateUpdate(state) {
     if (game.storyframe.stateManager) {
       game.storyframe.stateManager.syncState(state);
-      // Trigger UI re-render
-      game.storyframe.gmSidebar?.render();
-      if (game.storyframe.playerViewer?.rendered) game.storyframe.playerViewer.render();
-      if (game.storyframe.playerSidebar?.rendered) game.storyframe.playerSidebar.render();
-      game.storyframe.cinematicScene?._onStateChange();
+      // The same change usually also arrives through the scene flag; both share one refresh.
+      scheduleStateViewRefresh();
     }
   }
 
@@ -665,13 +683,21 @@ export class SocketManager {
     await game.storyframe.stateManager?.removePendingRoll(requestId);
   }
 
+  async _handleAddPendingRolls(requests) {
+    await game.storyframe.stateManager?.addPendingRolls(requests);
+  }
+
+  async _handleRemovePendingRolls(requestIds) {
+    await game.storyframe.stateManager?.removePendingRolls(requestIds);
+  }
+
   /**
    * Handler: Submit roll result.
    * Runs on GM client.
    */
   async _handleSubmitRollResult(result) {
-    await game.storyframe.stateManager?.addRollResult(result);
-    await game.storyframe.stateManager?.removePendingRoll(result.requestId);
+    // One write for "record the result" and "drop the request".
+    await game.storyframe.stateManager?.resolvePendingRoll(result);
   }
 
   /**
