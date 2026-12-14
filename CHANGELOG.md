@@ -7,6 +7,16 @@ All notable changes to StoryFrame will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.4] - 2026-12-14
+
+### Performance
+
+- **Each change redraws each open window once.** A roll request, result or speaker change used to redraw the GM sidebar and the player viewer two or three times on every client.
+- **Group checks write once.** Sending a roll request to the whole party, recording a result and clearing old requests each take one scene update instead of one per player.
+- **The GM sidebar keeps its journal watcher** while the same journal stays open, instead of rebuilding it and looking speakers up again on every redraw.
+- **No leftover listeners.** Closing a popup removes its keyboard and click listeners, and the scene editor's drag listeners no longer pile up.
+- **Cinematic mode is easier on the GPU.** The prep banner's pulse no longer repaints its blurred backdrop every frame, and it stops for anyone who prefers reduced motion.
+
 ## [3.1.3] - 2026-10-29
 
 ### Added
