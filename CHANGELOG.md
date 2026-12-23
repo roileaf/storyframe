@@ -7,6 +7,18 @@ All notable changes to StoryFrame will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.5] - 2026-12-23
+
+### Changed
+
+- **socketlib is no longer needed.** StoryFrame now uses Foundry's own sockets, so there is one less module to install. Keep socketlib on until everyone has reloaded after updating; then you can turn it off if nothing else uses it.
+
+### Fixed
+
+- **The GM is told when a player loses the cinematic view.** When a player refreshes, the GM now sees the reminder to click Show to Players. Before, it never appeared and StoryFrame still showed that everyone could see the scene.
+- **Players can't act as someone else.** A player using the browser console could remove another player's speaker, take the floor from them or fake their cinematic status.
+- **Requests left waiting when a GM leaves.** If the GM who was asked for something disconnects while another GM stays online, the request now ends instead of waiting forever.
+
 ## [3.1.4] - 2026-12-14
 
 ### Performance

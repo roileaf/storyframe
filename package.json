@@ -1,6 +1,6 @@
 {
   "name": "storyframe",
-  "version": "3.1.4",
+  "version": "3.1.5",
   "description": "StoryFrame - GM Journal Reader and Player Viewer for Foundry VTT",
   "main": "storyframe.mjs",
   "scripts": {
