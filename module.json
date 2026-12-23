@@ -22,14 +22,6 @@
     "styles/dc-preset-dropdown.css"
   ],
   "socket": true,
-  "relationships": {
-    "requires": [
-      {
-        "id": "socketlib",
-        "type": "module"
-      }
-    ]
-  },
   "languages": [
     {
       "lang": "en",

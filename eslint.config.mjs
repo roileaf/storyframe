@@ -23,7 +23,6 @@ export default [
         CONFIG: 'readonly',
         CONST: 'readonly',
         Handlebars: 'readonly',
-        socketlib: 'readonly',
         TextEditor: 'readonly',
         FilePicker: 'readonly',
         fromUuid: 'readonly',

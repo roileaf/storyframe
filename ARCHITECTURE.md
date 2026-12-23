@@ -55,7 +55,8 @@ storyframe/
 │   │   ├── challenge-library.mjs  # Challenge library browser
 │   │   ├── dc-preset-manager.mjs  # DC preset management
 │   │   └── roll-request-dialog.mjs # Roll request dialog
-│   ├── socket-manager.mjs         # Socket communication (socketlib)
+│   ├── module-socket.mjs          # Named messages over Foundry's module socket
+│   ├── socket-manager.mjs         # Socket communication
 │   └── check-enricher.mjs         # Journal check parsing
 ```
 

@@ -1,13 +1,25 @@
 import { scheduleStateViewRefresh } from './utils/state-render.mjs';
 import { MODULE_ID } from './constants.mjs';
+import { ModuleSocket } from './module-socket.mjs';
+
+/** Who a request acts for: players only ever themselves, a GM anyone. */
+function actingUser(senderId, claimedUserId) {
+  return game.users.get(senderId)?.isGM ? claimedUserId : senderId;
+}
+
+function asSender(handler) {
+  return function (data) {
+    return handler({ ...data, userId: actingUser(this.socketdata.userId, data?.userId) });
+  };
+}
 
 /**
- * Manages socket communication using socketlib.
+ * Manages socket communication between clients.
  * All state mutations route through GM via executeAsGM.
  */
 export class SocketManager {
   constructor() {
-    this.socket = socketlib.registerModule(MODULE_ID);
+    this.socket = new ModuleSocket(MODULE_ID);
 
     // Track what the GM has broadcast to players (GM client only, in-memory)
     this._gmBroadcastState = {
@@ -60,10 +72,10 @@ export class SocketManager {
 
     // Register player speaker handlers
     this.socket.register('setSecondarySpeaker', this._handleSetSecondarySpeaker);
-    this.socket.register('addPlayerSpeaker', this._handleAddPlayerSpeaker);
-    this.socket.register('removePlayerSpeaker', this._handleRemovePlayerSpeaker);
-    this.socket.register('requestSpeakerFloor', this._handleRequestSpeakerFloor);
-    this.socket.register('clearSpeakerFloor', this._handleClearSpeakerFloor);
+    this.socket.register('addPlayerSpeaker', asSender(this._handleAddPlayerSpeaker));
+    this.socket.register('removePlayerSpeaker', asSender(this._handleRemovePlayerSpeaker));
+    this.socket.register('requestSpeakerFloor', asSender(this._handleRequestSpeakerFloor));
+    this.socket.register('clearSpeakerFloor', asSender(this._handleClearSpeakerFloor));
     this.socket.register('clearSpeakerRequest', this._handleClearSpeakerRequest);
 
     // Register cinematic scene mode handlers
@@ -72,7 +84,10 @@ export class SocketManager {
     this.socket.register('closeSceneMode', this._handleCloseSceneMode);
     this.socket.register('showImagePreview', this._handleShowImagePreview);
     this.socket.register('showDialogue', this._handleShowDialogue);
-    this.socket.register('reportCinematicStatus', this._handleReportCinematicStatus.bind(this));
+    const reportCinematicStatus = this._handleReportCinematicStatus.bind(this);
+    this.socket.register('reportCinematicStatus', function (userId, hasOpen) {
+      return reportCinematicStatus(actingUser(this.socketdata.userId, userId), hasOpen);
+    });
     this.socket.register('queryCinematicStatus', this._handleQueryCinematicStatus.bind(this));
 
     // Detect player reconnects (refresh) — they lose the cinematic view
@@ -561,7 +576,7 @@ export class SocketManager {
 
   /**
    * Handler: Update speakers list.
-   * Runs on GM client only (socketlib enforces this).
+   * Runs on GM client only (executeAsGM sends it there).
    */
   async _handleUpdateSpeakers(speakers) {
     await game.storyframe.stateManager?.updateSpeakers(speakers);

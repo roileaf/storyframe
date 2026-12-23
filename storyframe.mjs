@@ -324,7 +324,7 @@ Hooks.once('init', () => {
     return `DC ${dc}`;
   });
 
-  // Create namespace if it doesn't exist (socketlib.ready may fire first)
+  // Create namespace if it doesn't exist
   if (!game.storyframe) {
     game.storyframe = {
       stateManager: null,
@@ -846,37 +846,8 @@ Hooks.once('init', () => {
 // Hook: setup (Documents available, settings readable)
 Hooks.once('setup', () => {
   game.storyframe.stateManager = new StateManager();
-
-  // If socketlib already loaded, initialize now
-  if (game.storyframe.socketManager) {
-    game.storyframe.stateManager.initialize(game.storyframe.socketManager);
-    game.storyframe.initialized = true;
-  }
-});
-
-// Hook: socketlib.ready (register socket functions)
-Hooks.once('socketlib.ready', () => {
-
-  // Defensive: socketlib.ready can fire before init in v13
-  if (!game.storyframe) {
-    game.storyframe = {
-      stateManager: null,
-      socketManager: null,
-      gmSidebar: null,
-      cinematicScene: null,
-      _playerViewerUnlocked: false,
-    };
-  }
-
   game.storyframe.socketManager = new SocketManager();
-
-  // Initialize StateManager with SocketManager
-  if (game.storyframe.stateManager) {
-    game.storyframe.stateManager.initialize(game.storyframe.socketManager);
-    game.storyframe.initialized = true;
-  } else {
-    console.warn(`${MODULE_ID} | StateManager not available in socketlib.ready`);
-  }
+  game.storyframe.stateManager.initialize(game.storyframe.socketManager);
 });
 
 // Hook: getSceneControlButtons (register buttons)
@@ -1040,25 +1011,6 @@ Hooks.once('ready', async () => {
   if (!game.storyframe?.stateManager) {
     console.error(`${MODULE_ID} | StateManager not initialized`);
     return;
-  }
-
-  // Wait for socketlib initialization if needed
-  if (!game.storyframe.initialized) {
-    console.warn(`${MODULE_ID} | Waiting for socketlib initialization...`);
-    const maxWait = 5000; // 5 second timeout
-    const startTime = Date.now();
-    await new Promise((resolve) => {
-      const checkInit = setInterval(() => {
-        if (game.storyframe.initialized) {
-          clearInterval(checkInit);
-          resolve();
-        } else if (Date.now() - startTime > maxWait) {
-          clearInterval(checkInit);
-          console.error(`${MODULE_ID} | Initialization timeout - proceeding anyway`);
-          resolve(); // Continue anyway
-        }
-      }, 100);
-    });
   }
 
   await game.storyframe.stateManager.load();
