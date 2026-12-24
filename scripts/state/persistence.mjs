@@ -22,7 +22,7 @@ export class Persistence {
     if (!data) {
       // Initialize default structure
       data = this._createDefaultState();
-      await scene.setFlag(MODULE_ID, FLAG_KEY, data);
+      await this._saveIfGM(scene, data);
     }
 
     // Check version and migrate if needed
@@ -101,11 +101,17 @@ export class Persistence {
     data.version = SCHEMA_VERSION;
 
     const scene = game.scenes.current;
-    if (scene) {
-      await scene.setFlag(MODULE_ID, FLAG_KEY, data);
-    }
+    if (scene) await this._saveIfGM(scene, data);
 
     return data;
+  }
+
+  /**
+   * Players can't write to scenes, and trying would stop StoryFrame from starting for them.
+   * They use the state as it is until a GM saves it.
+   */
+  static async _saveIfGM(scene, data) {
+    if (game.user.isGM) await scene.setFlag(MODULE_ID, FLAG_KEY, data);
   }
 
   /**

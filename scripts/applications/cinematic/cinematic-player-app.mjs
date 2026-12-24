@@ -797,5 +797,25 @@ export class CinematicPlayerApp extends CinematicSceneBase {
       pcItem.classList.toggle('requesting', isRequesting);
       pcItem.classList.toggle('speaker-active', isActive);
     }
+
+    this._updateRequestButtons(container, requestIds);
+  }
+
+  /** Switch the player's own buttons between raising and lowering a hand, as player.hbs would draw them. */
+  _updateRequestButtons(container, requestIds) {
+    const buttons = [...container.querySelectorAll('.player-speaker-group .player-speaker-btn')];
+    for (const button of buttons) {
+      if (button.dataset.action === 'stepDown') continue;
+      const isRequesting = requestIds.has(button.dataset.speakerId);
+      const label = game.i18n.localize(`STORYFRAME.CinematicScene.${isRequesting ? 'CancelRequest' : 'RequestToSpeak'}`);
+      button.dataset.action = isRequesting ? 'cancelFloorRequest' : 'requestFloor';
+      button.dataset.tooltip = label;
+      button.classList.toggle('request-btn', !isRequesting);
+      button.classList.toggle('cancel-btn', isRequesting);
+      button.classList.toggle('requesting', isRequesting);
+      // With several speakers the text is the speaker's name
+      const text = button.querySelector('span');
+      if (text && buttons.length === 1) text.textContent = label;
+    }
   }
 }

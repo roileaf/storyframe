@@ -2,15 +2,54 @@ import { scheduleStateViewRefresh } from './utils/state-render.mjs';
 import { MODULE_ID } from './constants.mjs';
 import { ModuleSocket } from './module-socket.mjs';
 
+const isGM = (userId) => !!game.users.get(userId)?.isGM;
+
+/** Only a GM may ask for this, whoever's client it runs on. */
+function fromGM(name, handler) {
+  return function (...args) {
+    if (!isGM(this.socketdata.userId)) throw new Error(`Only a GM can ask for '${name}'`);
+    return handler(...args);
+  };
+}
+
 /** Who a request acts for: players only ever themselves, a GM anyone. */
 function actingUser(senderId, claimedUserId) {
-  return game.users.get(senderId)?.isGM ? claimedUserId : senderId;
+  return isGM(senderId) ? claimedUserId : senderId;
 }
 
 function asSender(handler) {
   return function (data) {
     return handler({ ...data, userId: actingUser(this.socketdata.userId, data?.userId) });
   };
+}
+
+/** A GM may do this to anything; a player only when `isTheirs(userId, data)`. Others are ignored. */
+function ifTheirs(isTheirs, handler) {
+  return function (data) {
+    const { userId } = this.socketdata;
+    if (isGM(userId) || isTheirs(userId, data)) return handler.call(this, data);
+  };
+}
+
+const currentState = () => game.storyframe.stateManager?.getState();
+
+const ownsActor = (userId, actorUuid) =>
+  !!(actorUuid && fromUuidSync(actorUuid)?.testUserPermission(game.users.get(userId), 'OWNER'));
+
+const ownsSpeaker = (userId, speakerId) =>
+  !!currentState()?.speakers?.some((speaker) => speaker.id === speakerId && speaker.userId === userId);
+
+const raisedHand = (userId, speakerId) =>
+  !!currentState()?.speakerRequests?.some((request) => request.speakerId === speakerId && request.userId === userId);
+
+const ownsRoll = (userId, requestId) =>
+  !!currentState()?.pendingRolls?.some((roll) => roll.id === requestId && roll.userId === userId);
+
+/** The request may have been cleared while the player was rolling; then owning the actor is enough. */
+function ownsResult(userId, result) {
+  const request = currentState()?.pendingRolls?.find((roll) => roll.id === result?.requestId);
+  if (request) return request.userId === userId && request.actorUuid === result.actorUuid;
+  return ownsActor(userId, result?.actorUuid);
 }
 
 /**
@@ -31,64 +70,71 @@ export class SocketManager {
       playerSidebarsOpen: false,
     };
 
+    // Handlers are for GMs unless a player's own screens need them; those use socket.register below.
+    const forGM = (name, handler) => this.socket.register(name, fromGM(name, handler));
+
     // Register handlers (runs on all clients)
-    this.socket.register('updateSpeakers', this._handleUpdateSpeakers);
-    this.socket.register('setActiveSpeaker', this._handleSetActiveSpeaker);
-    this.socket.register('setActiveJournal', this._handleSetActiveJournal);
-    this.socket.register('addSpeaker', this._handleAddSpeaker);
-    this.socket.register('removeSpeaker', this._handleRemoveSpeaker);
-    this.socket.register('toggleSpeakerVisibility', this._handleToggleSpeakerVisibility);
-    this.socket.register('toggleSpeakerHidden', this._handleToggleSpeakerHidden);
-    this.socket.register('setSpeakerImage', this._handleSetSpeakerImage);
-    this.socket.register('addSpeakerAltImage', this._handleAddSpeakerAltImage);
-    this.socket.register('removeSpeakerAltImage', this._handleRemoveSpeakerAltImage);
-    this.socket.register('stateUpdate', this._handleStateUpdate);
+    forGM('updateSpeakers', this._handleUpdateSpeakers);
+    forGM('setActiveSpeaker', this._handleSetActiveSpeaker);
+    forGM('setActiveJournal', this._handleSetActiveJournal);
+    forGM('addSpeaker', this._handleAddSpeaker);
+    forGM('removeSpeaker', this._handleRemoveSpeaker);
+    forGM('toggleSpeakerVisibility', this._handleToggleSpeakerVisibility);
+    forGM('toggleSpeakerHidden', this._handleToggleSpeakerHidden);
+    forGM('setSpeakerImage', this._handleSetSpeakerImage);
+    forGM('addSpeakerAltImage', this._handleAddSpeakerAltImage);
+    forGM('removeSpeakerAltImage', this._handleRemoveSpeakerAltImage);
+    forGM('stateUpdate', this._handleStateUpdate);
 
     // Register participant and roll handlers
-    this.socket.register('addParticipant', this._handleAddParticipant);
-    this.socket.register('removeParticipant', this._handleRemoveParticipant);
-    this.socket.register('clearAllParticipants', this._handleClearAllParticipants);
-    this.socket.register('addPendingRoll', this._handleAddPendingRoll);
-    this.socket.register('removePendingRoll', this._handleRemovePendingRoll);
-    this.socket.register('addPendingRolls', this._handleAddPendingRolls);
-    this.socket.register('removePendingRolls', this._handleRemovePendingRolls);
-    this.socket.register('submitRollResult', this._handleSubmitRollResult);
-    this.socket.register('promptSkillCheck', this._handlePromptSkillCheck);
-    this.socket.register('rollHistoryUpdate', this._handleRollHistoryUpdate);
-    this.socket.register('openPlayerViewer', this._handleOpenPlayerViewer);
-    this.socket.register('closePlayerViewer', this._handleClosePlayerViewer);
-    this.socket.register('openPlayerSidebar', this._handleOpenPlayerSidebar);
-    this.socket.register('closePlayerSidebar', this._handleClosePlayerSidebar);
+    forGM('addParticipant', this._handleAddParticipant);
+    forGM('removeParticipant', this._handleRemoveParticipant);
+    forGM('clearAllParticipants', this._handleClearAllParticipants);
+    forGM('addPendingRoll', this._handleAddPendingRoll);
+    this.socket.register('removePendingRoll', ifTheirs(ownsRoll, this._handleRemovePendingRoll));
+    forGM('addPendingRolls', this._handleAddPendingRolls);
+    const removePendingRolls = this._handleRemovePendingRolls;
+    this.socket.register('removePendingRolls', function (requestIds) {
+      const { userId } = this.socketdata;
+      return removePendingRolls(isGM(userId) ? requestIds : requestIds?.filter((id) => ownsRoll(userId, id)));
+    });
+    this.socket.register('submitRollResult', ifTheirs(ownsResult, this._handleSubmitRollResult));
+    forGM('promptSkillCheck', this._handlePromptSkillCheck);
+    forGM('rollHistoryUpdate', this._handleRollHistoryUpdate);
+    forGM('openPlayerViewer', this._handleOpenPlayerViewer);
+    forGM('closePlayerViewer', this._handleClosePlayerViewer);
+    forGM('openPlayerSidebar', this._handleOpenPlayerSidebar);
+    forGM('closePlayerSidebar', this._handleClosePlayerSidebar);
 
     // Register challenge handlers
-    this.socket.register('setActiveChallenge', this._handleSetActiveChallenge);
-    this.socket.register('clearActiveChallenge', this._handleClearActiveChallenge);
-    this.socket.register('addActiveChallenge', this._handleAddActiveChallenge);
-    this.socket.register('removeActiveChallenge', this._handleRemoveActiveChallenge);
-    this.socket.register('clearAllChallenges', this._handleClearAllChallenges);
+    forGM('setActiveChallenge', this._handleSetActiveChallenge);
+    forGM('clearActiveChallenge', this._handleClearActiveChallenge);
+    forGM('addActiveChallenge', this._handleAddActiveChallenge);
+    forGM('removeActiveChallenge', this._handleRemoveActiveChallenge);
+    forGM('clearAllChallenges', this._handleClearAllChallenges);
 
     // Register blind roll notification handler
-    this.socket.register('notifyBlindRoll', this._handleNotifyBlindRoll);
+    this.socket.register('notifyBlindRoll', ifTheirs((userId, data) => ownsRoll(userId, data?.requestId), this._handleNotifyBlindRoll));
 
     // Register player speaker handlers
-    this.socket.register('setSecondarySpeaker', this._handleSetSecondarySpeaker);
-    this.socket.register('addPlayerSpeaker', asSender(this._handleAddPlayerSpeaker));
+    forGM('setSecondarySpeaker', this._handleSetSecondarySpeaker);
+    this.socket.register('addPlayerSpeaker', ifTheirs((userId, data) => ownsActor(userId, data?.actorUuid), asSender(this._handleAddPlayerSpeaker)));
     this.socket.register('removePlayerSpeaker', asSender(this._handleRemovePlayerSpeaker));
-    this.socket.register('requestSpeakerFloor', asSender(this._handleRequestSpeakerFloor));
+    this.socket.register('requestSpeakerFloor', ifTheirs((userId, data) => ownsSpeaker(userId, data?.speakerId), asSender(this._handleRequestSpeakerFloor)));
     this.socket.register('clearSpeakerFloor', asSender(this._handleClearSpeakerFloor));
-    this.socket.register('clearSpeakerRequest', this._handleClearSpeakerRequest);
+    this.socket.register('clearSpeakerRequest', ifTheirs(raisedHand, this._handleClearSpeakerRequest));
 
     // Register cinematic scene mode handlers
-    this.socket.register('launchSceneMode', this._handleLaunchSceneMode);
-    this.socket.register('launchSceneModeForPlayer', this._handleLaunchSceneMode);
-    this.socket.register('closeSceneMode', this._handleCloseSceneMode);
-    this.socket.register('showImagePreview', this._handleShowImagePreview);
-    this.socket.register('showDialogue', this._handleShowDialogue);
+    forGM('launchSceneMode', this._handleLaunchSceneMode);
+    forGM('launchSceneModeForPlayer', this._handleLaunchSceneMode);
+    forGM('closeSceneMode', this._handleCloseSceneMode);
+    forGM('showImagePreview', this._handleShowImagePreview);
+    forGM('showDialogue', this._handleShowDialogue);
     const reportCinematicStatus = this._handleReportCinematicStatus.bind(this);
     this.socket.register('reportCinematicStatus', function (userId, hasOpen) {
       return reportCinematicStatus(actingUser(this.socketdata.userId, userId), hasOpen);
     });
-    this.socket.register('queryCinematicStatus', this._handleQueryCinematicStatus.bind(this));
+    forGM('queryCinematicStatus', this._handleQueryCinematicStatus.bind(this));
 
     // Detect player reconnects (refresh) — they lose the cinematic view
     if (game.user?.isGM) {

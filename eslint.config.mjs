@@ -26,6 +26,7 @@ export default [
         TextEditor: 'readonly',
         FilePicker: 'readonly',
         fromUuid: 'readonly',
+        fromUuidSync: 'readonly',
         FormDataExtended: 'readonly',
         JournalEntry: 'readonly',
         $: 'readonly',

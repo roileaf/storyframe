@@ -206,12 +206,13 @@ function gmManager({ allowPlayerSpeakers = true } = {}) {
     storyframe: {
       cinematicScene: { rendered: true },
       stateManager: {
-        getState: () => ({ speakers: [speaker], secondarySpeaker: 's1' }),
+        getState: () => ({ speakers: [speaker, { id: 's2', userId: 'bob' }], secondarySpeaker: 's1' }),
         addPlayerSpeaker: record('add'), removePlayerSpeaker: record('remove'),
         addSpeakerRequest: record('request'), setSecondarySpeaker: record('secondary'),
       },
     },
   };
+  globalThis.fromUuidSync = () => ({ testUserPermission: user => user.id === 'bob' });
   const manager = new SocketManager();
   manager._updateBroadcastUI = () => {};
   const send = (from, handlerName, ...args) => listener({ handlerName, args, recipient: 0, id: 'r', type: 1 }, from);
