@@ -7,6 +7,14 @@ All notable changes to StoryFrame will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.6] - 2026-12-24
+
+### Fixed
+
+- **The roll sidebar opens for players on new scenes.** If a player loaded a scene before a GM had opened it with StoryFrame on, StoryFrame didn't finish starting for them, so their roll sidebar and viewer never appeared.
+- **Players can't use GM actions.** A player using the browser console could change the speaker list or challenges, touch other players' rolls or close their cinematic view. Players can now only act on their own rolls and speakers.
+- **Raise hand turns into Cancel request.** In the cinematic view, the button now changes as soon as a player raises their hand, so they can lower it again.
+
 ## [3.1.5] - 2026-12-23
 
 ### Changed
